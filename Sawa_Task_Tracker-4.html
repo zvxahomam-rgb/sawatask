@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SAWA FILMS - Task Tracker</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%238b5cf6' rx='20' width='100' height='100'/><text y='.9em' x='50%' text-anchor='middle' font-size='70'>📋</text></svg>">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; overflow-x: hidden; }
+    ::placeholder { color: #6b6b7a; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(30,30,46,0.5); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: #8b5cf6; border-radius: 3px; }
+    
+    .animated-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: #07070a; overflow: hidden; }
+    .orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.5; animation: float 20s ease-in-out infinite; }
+    .orb-1 { width: 600px; height: 600px; background: radial-gradient(circle, rgba(139, 92, 246, 0.4) 0%, transparent 70%); top: -200px; left: -100px; }
+    .orb-2 { width: 500px; height: 500px; background: radial-gradient(circle, rgba(124, 58, 237, 0.3) 0%, transparent 70%); bottom: -150px; right: -100px; animation-delay: -5s; }
+    .orb-3 { width: 400px; height: 400px; background: radial-gradient(circle, rgba(167, 139, 250, 0.2) 0%, transparent 70%); top: 50%; left: 50%; transform: translate(-50%, -50%); animation-delay: -10s; }
+    @keyframes float { 0%, 100% { transform: translate(0, 0) scale(1); } 25% { transform: translate(30px, -30px) scale(1.05); } 50% { transform: translate(-20px, 20px) scale(0.95); } 75% { transform: translate(20px, 30px) scale(1.02); } }
+    
+    .glass { background: rgba(18, 18, 26, 0.6); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.05); }
+    .glass-light { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    .glass-urgent { background: rgba(239, 68, 68, 0.12) !important; backdrop-filter: blur(20px); border: 1px solid rgba(239, 68, 68, 0.35) !important; box-shadow: 0 0 30px rgba(239, 68, 68, 0.15), inset 0 0 30px rgba(239, 68, 68, 0.05); }
+    .glass-done { background: rgba(34, 197, 94, 0.12) !important; backdrop-filter: blur(20px); border: 1px solid rgba(34, 197, 94, 0.35) !important; box-shadow: 0 0 30px rgba(34, 197, 94, 0.15), inset 0 0 30px rgba(34, 197, 94, 0.05); }
+    .glass-selected { border: 2px solid #8b5cf6 !important; box-shadow: 0 0 20px rgba(139, 92, 246, 0.4); }
+    
+    .task-card { transition: transform 0.1s, box-shadow 0.1s; cursor: grab; user-select: none; -webkit-user-select: none; }
+    .task-card:hover { transform: translateY(-4px); box-shadow: 0 20px 40px rgba(139, 92, 246, 0.15); }
+    .task-card.urgent:hover { box-shadow: 0 20px 40px rgba(239, 68, 68, 0.25); }
+    .task-card.done:hover { box-shadow: 0 20px 40px rgba(34, 197, 94, 0.25); }
+    .task-card:active { cursor: grabbing; }
+    .task-card.dragging { opacity: 0.3; transform: scale(0.95); }
+    
+    .category-section { margin-bottom: 24px; }
+    .drop-zone { min-height: 100px; border: 2px dashed transparent; border-radius: 16px; transition: all 0.15s; padding: 8px; }
+    .drop-zone.drag-over { border-color: rgba(139, 92, 246, 0.6); background: rgba(139, 92, 246, 0.08); }
+    
+    .bulk-actions { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 1000; animation: slideUp 0.2s ease-out; }
+    @keyframes slideUp { from { transform: translateX(-50%) translateY(100px); opacity: 0; } to { transform: translateX(-50%) translateY(0); opacity: 1; } }
+    
+    .checkbox { width: 22px; height: 22px; border-radius: 6px; border: 2px solid rgba(139, 92, 246, 0.5); background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.1s; position: absolute; top: 12px; left: 12px; z-index: 10; }
+    .checkbox:hover { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.2); }
+    .checkbox.checked { background: #8b5cf6; border-color: #8b5cf6; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDMep-C7C_fbCCMqvtVqIceei8JOfMTjQc",
+      authDomain: "sawa-tasks.firebaseapp.com",
+      databaseURL: "https://sawa-tasks-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "sawa-tasks",
+      storageBucket: "sawa-tasks.firebasestorage.app",
+      messagingSenderId: "490159365339",
+      appId: "1:490159365339:web:dc5a202d902dcfb85600fe"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    const colors = {
+      purple: '#8b5cf6', purpleLight: '#a78bfa', purpleDark: '#7c3aed',
+      text: '#ffffff', textMuted: '#71717a',
+      progress0: '#27272a', progress25: '#ef4444', progress50: '#f59e0b', progress75: '#8b5cf6', progress100: '#22c55e',
+      high: '#ef4444', medium: '#facc15', low: '#3b82f6',
+    };
+
+    const funnyIcons = ['🦄', '🐸', '🦊', '🐼', '🐨', '🦁', '🐯', '🐮', '🐷', '🐵', '🦋', '🐙', '🦀', '🐳', '🦈', '🐊', '🦖', '🦕', '🐲', '👽', '🤖', '👻', '🎃', '🌈', '⚡', '🔥', '💎', '🎯', '🚀', '🛸'];
+    const presetIcons = ['📹', '🎬', '🎨', '📞', '💻', '📄', '✏️', '📧', '🎯', '🚀', '💡', '📊', '🔧', '📸', '🎥', '🎵', '📱', '🌐', '📦', '⭐'];
+
+    const AnimatedBackground = () => (
+      <div className="animated-bg">
+        <div className="orb orb-1"></div>
+        <div className="orb orb-2"></div>
+        <div className="orb orb-3"></div>
+      </div>
+    );
+
+    const TaskTracker = () => {
+      const [tasks, setTasks] = useState([]);
+      const [archivedTasks, setArchivedTasks] = useState([]);
+      const [teamMembers, setTeamMembers] = useState([]);
+      const [categories, setCategories] = useState([]);
+      const [newTask, setNewTask] = useState('');
+      const [newDeadline, setNewDeadline] = useState('');
+      const [newTime, setNewTime] = useState('');
+      const [newNote, setNewNote] = useState('');
+      const [selectedMembers, setSelectedMembers] = useState([]);
+      const [selectedCategory, setSelectedCategory] = useState('');
+      const [selectedPriority, setSelectedPriority] = useState('medium');
+      const [filter, setFilter] = useState('all');
+      const [projectId, setProjectId] = useState('');
+      const [inputProjectId, setInputProjectId] = useState('');
+      const [copied, setCopied] = useState(false);
+      const [showTeamModal, setShowTeamModal] = useState(false);
+      const [showCategoryModal, setShowCategoryModal] = useState(false);
+      const [showArchiveModal, setShowArchiveModal] = useState(false);
+      const [showTaskDetail, setShowTaskDetail] = useState(null);
+      const [showMemberDropdown, setShowMemberDropdown] = useState(false);
+      const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+      const [showSortDropdown, setShowSortDropdown] = useState(false);
+      const [sortBy, setSortBy] = useState('newest');
+      const [newMemberName, setNewMemberName] = useState('');
+      const [newCategoryName, setNewCategoryName] = useState('');
+      const [newCategoryColor, setNewCategoryColor] = useState('#8b5cf6');
+      const [newComment, setNewComment] = useState('');
+      const [commenterName, setCommenterName] = useState('');
+      const [showIconPicker, setShowIconPicker] = useState(false);
+      const [viewByCategory, setViewByCategory] = useState(true);
+      const [draggedTask, setDraggedTask] = useState(null);
+      const [dragOverCategory, setDragOverCategory] = useState(null);
+      const [selectMode, setSelectMode] = useState(false);
+      const [selectedTasks, setSelectedTasks] = useState(new Set());
+
+      useEffect(() => {
+        const savedName = localStorage.getItem('commenterName');
+        if (savedName) setCommenterName(savedName);
+        const savedId = localStorage.getItem('sawaProjectId');
+        if (savedId) setProjectId(savedId);
+      }, []);
+
+      useEffect(() => {
+        if (!projectId) return;
+        localStorage.setItem('sawaProjectId', projectId);
+        const tasksRef = database.ref('projects/' + projectId + '/tasks');
+        tasksRef.on('value', (snapshot) => {
+          const data = snapshot.val();
+          const allTasks = data ? Object.values(data) : [];
+          setTasks(allTasks.filter(t => !t.archived));
+          setArchivedTasks(allTasks.filter(t => t.archived));
+        });
+        const membersRef = database.ref('projects/' + projectId + '/teamMembers');
+        membersRef.on('value', (snapshot) => {
+          const data = snapshot.val();
+          setTeamMembers(data ? Object.values(data) : []);
+        });
+        const categoriesRef = database.ref('projects/' + projectId + '/categories');
+        categoriesRef.on('value', (snapshot) => {
+          const data = snapshot.val();
+          setCategories(data ? Object.values(data) : []);
+        });
+        return () => { tasksRef.off(); membersRef.off(); categoriesRef.off(); };
+      }, [projectId]);
+
+      const generateProjectId = () => 'SAWA-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+      const createNewProject = () => { setProjectId(generateProjectId()); };
+      const joinProject = () => { if (inputProjectId.trim()) { setProjectId(inputProjectId.trim().toUpperCase()); setInputProjectId(''); } };
+      const copyProjectId = () => { navigator.clipboard.writeText(projectId); setCopied(true); setTimeout(() => setCopied(false), 2000); };
+      const getRandomIcon = () => funnyIcons[Math.floor(Math.random() * funnyIcons.length)];
+
+      const addTeamMember = () => {
+        if (!newMemberName.trim()) return;
+        const member = { id: Date.now(), name: newMemberName.trim(), icon: getRandomIcon() };
+        database.ref('projects/' + projectId + '/teamMembers/' + member.id).set(member);
+        setNewMemberName('');
+      };
+      const removeTeamMember = (id) => database.ref('projects/' + projectId + '/teamMembers/' + id).remove();
+      const changeMemberIcon = (id) => database.ref('projects/' + projectId + '/teamMembers/' + id + '/icon').set(getRandomIcon());
+
+      const addCategory = () => {
+        if (!newCategoryName.trim()) return;
+        const category = { id: Date.now(), name: newCategoryName.trim(), color: newCategoryColor };
+        database.ref('projects/' + projectId + '/categories/' + category.id).set(category);
+        setNewCategoryName('');
+      };
+      const removeCategory = (id) => database.ref('projects/' + projectId + '/categories/' + id).remove();
+
+      const toggleMemberSelection = (memberId) => {
+        setSelectedMembers(prev => prev.includes(memberId) ? prev.filter(id => id !== memberId) : [...prev, memberId]);
+      };
+
+      const addTask = () => {
+        if (!newTask.trim() || !newDeadline) return;
+        const task = {
+          id: Date.now(), name: newTask, deadline: newDeadline, time: newTime || '', progress: 0, note: newNote,
+          assignees: selectedMembers, category: selectedCategory, priority: selectedPriority, icon: '📋',
+          link: '', comments: [], archived: false, order: 0, createdAt: new Date().toISOString()
+        };
+        const sameCatTasks = tasks.filter(t => (t.category || '') === (selectedCategory || ''));
+        sameCatTasks.forEach(t => database.ref('projects/' + projectId + '/tasks/' + t.id + '/order').set((t.order || 0) + 1));
+        database.ref('projects/' + projectId + '/tasks/' + task.id).set(task);
+        setNewTask(''); setNewDeadline(''); setNewTime(''); setNewNote(''); setSelectedMembers([]); setSelectedCategory(''); setSelectedPriority('medium');
+      };
+
+      const updateTask = (id, updates) => {
+        Object.keys(updates).forEach(key => database.ref('projects/' + projectId + '/tasks/' + id + '/' + key).set(updates[key]));
+      };
+
+      const archiveTask = (id) => { database.ref('projects/' + projectId + '/tasks/' + id + '/archived').set(true); setShowTaskDetail(null); };
+      const unarchiveTask = (id) => database.ref('projects/' + projectId + '/tasks/' + id + '/archived').set(false);
+      const deleteTask = (id) => database.ref('projects/' + projectId + '/tasks/' + id).remove();
+
+      const addComment = (taskId) => {
+        if (!newComment.trim() || !commenterName.trim()) return;
+        localStorage.setItem('commenterName', commenterName);
+        const task = tasks.find(t => t.id === taskId);
+        const comments = task?.comments || [];
+        const comment = { id: Date.now(), text: newComment, author: commenterName, createdAt: new Date().toISOString() };
+        database.ref('projects/' + projectId + '/tasks/' + taskId + '/comments').set([...comments, comment]);
+        setNewComment('');
+      };
+
+      // Multi-select functions
+      const toggleTaskSelect = (taskId, e) => {
+        e.stopPropagation();
+        setSelectedTasks(prev => {
+          const newSet = new Set(prev);
+          newSet.has(taskId) ? newSet.delete(taskId) : newSet.add(taskId);
+          return newSet;
+        });
+      };
+
+      const selectAll = () => setSelectedTasks(new Set(getSortedTasks().map(t => t.id)));
+      const clearSelection = () => { setSelectedTasks(new Set()); setSelectMode(false); };
+
+      const bulkDelete = () => { if (confirm(`Delete ${selectedTasks.size} tasks?`)) { selectedTasks.forEach(id => deleteTask(id)); clearSelection(); } };
+      const bulkArchive = () => { selectedTasks.forEach(id => database.ref('projects/' + projectId + '/tasks/' + id + '/archived').set(true)); clearSelection(); };
+      const bulkMarkDone = () => { selectedTasks.forEach(id => database.ref('projects/' + projectId + '/tasks/' + id + '/progress').set(100)); clearSelection(); };
+      const bulkReset = () => { selectedTasks.forEach(id => database.ref('projects/' + projectId + '/tasks/' + id + '/progress').set(0)); clearSelection(); };
+
+      // Instant drag - no delay
+      const handleDragStart = (e, task) => {
+        setDraggedTask(task);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', task.id.toString());
+        const img = document.createElement('div');
+        img.style.cssText = 'position:absolute;top:-1000px;background:#8b5cf6;color:#fff;padding:8px 12px;border-radius:8px;font-size:12px;max-width:200px;';
+        img.textContent = task.name.substring(0, 25) + (task.name.length > 25 ? '...' : '');
+        document.body.appendChild(img);
+        e.dataTransfer.setDragImage(img, 0, 0);
+        setTimeout(() => document.body.removeChild(img), 0);
+        requestAnimationFrame(() => e.target.classList.add('dragging'));
+      };
+
+      const handleDragEnd = (e) => {
+        e.target.classList.remove('dragging');
+        setDraggedTask(null);
+        setDragOverCategory(null);
+      };
+
+      const handleDragOver = (e, catId) => { e.preventDefault(); setDragOverCategory(catId); };
+      const handleDragLeave = (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOverCategory(null); };
+
+      const handleDrop = (e, targetCatId) => {
+        e.preventDefault();
+        if (!draggedTask) return;
+        const newCat = targetCatId === 'uncategorized' ? '' : targetCatId;
+        if ((draggedTask.category || '') !== (newCat || '')) {
+          const maxOrder = Math.max(0, ...tasks.filter(t => (t.category || '') === newCat).map(t => t.order || 0)) + 1;
+          updateTask(draggedTask.id, { category: newCat, order: maxOrder });
+        }
+        setDraggedTask(null);
+        setDragOverCategory(null);
+      };
+
+      const getSortedTasks = () => {
+        let filtered = tasks;
+        if (filter === 'done') filtered = tasks.filter(t => t.progress === 100);
+        else if (filter === 'progress') filtered = tasks.filter(t => t.progress > 0 && t.progress < 100);
+        else if (filter === 'pending') filtered = tasks.filter(t => t.progress === 0);
+        
+        return filtered.sort((a, b) => {
+          if (sortBy === 'newest') return new Date(b.createdAt) - new Date(a.createdAt);
+          if (sortBy === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt);
+          if (sortBy === 'priority') return { high: 0, medium: 1, low: 2 }[a.priority] - { high: 0, medium: 1, low: 2 }[b.priority];
+          if (sortBy === 'deadline') return new Date(a.deadline) - new Date(b.deadline);
+          return (a.order || 0) - (b.order || 0);
+        });
+      };
+
+      const getTasksByCategory = () => {
+        const filtered = getSortedTasks();
+        const grouped = { uncategorized: [] };
+        categories.forEach(cat => grouped[cat.id] = []);
+        filtered.forEach(task => {
+          if (task.category && grouped[task.category]) grouped[task.category].push(task);
+          else grouped.uncategorized.push(task);
+        });
+        Object.keys(grouped).forEach(key => grouped[key].sort((a, b) => (a.order || 0) - (b.order || 0)));
+        return grouped;
+      };
+
+      const getProgressColor = (p) => p === 0 ? colors.progress0 : p === 25 ? colors.progress25 : p === 50 ? colors.progress50 : p === 75 ? colors.progress75 : colors.progress100;
+      const getPriorityColor = (p) => colors[p] || colors.medium;
+      const getPriorityLabel = (p) => p === 'high' ? 'HIGH' : p === 'medium' ? 'MED' : 'LOW';
+
+      const getHoursUntilDue = (deadline, time) => {
+        const due = new Date(deadline + (time ? 'T' + time : 'T23:59:59'));
+        return (due - new Date()) / (1000 * 60 * 60);
+      };
+
+      const isUrgent = (deadline, time, progress) => progress !== 100 && getHoursUntilDue(deadline, time) <= 24;
+      const getDueStatus = (deadline, time, progress) => {
+        if (progress === 100) return null;
+        const hours = getHoursUntilDue(deadline, time);
+        if (hours < 0) return { label: 'Overdue', color: colors.high };
+        if (hours <= 6) return { label: 'Due soon', color: colors.high };
+        if (hours <= 24) return { label: 'Due today', color: colors.high };
+        return null;
+      };
+
+      const getMemberNames = (ids) => (ids || []).map(id => teamMembers.find(m => m.id === id)).filter(Boolean);
+      const getCategoryById = (id) => categories.find(c => c.id === id);
+      const formatDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const formatDateTime = (d, t) => t ? `${formatDate(d)} ${t}` : formatDate(d);
+
+      const totalTasks = tasks.length;
+      const completedTasks = tasks.filter(t => t.progress === 100).length;
+      const overallProgress = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+      const TaskCard = ({ task }) => {
+        const dueStatus = getDueStatus(task.deadline, task.time, task.progress);
+        const category = getCategoryById(task.category);
+        const assignees = getMemberNames(task.assignees);
+        const isImage = task.icon?.startsWith('http');
+        const urgent = isUrgent(task.deadline, task.time, task.progress);
+        const isDone = task.progress === 100;
+        const isSelected = selectedTasks.has(task.id);
+        
+        let cardClass = `task-card ${isDone ? 'glass-done done' : urgent ? 'glass-urgent urgent' : 'glass'}`;
+        if (isSelected) cardClass += ' glass-selected';
+        
+        return (
+          <div
+            className={cardClass}
+            draggable={!selectMode}
+            onDragStart={(e) => !selectMode && handleDragStart(e, task)}
+            onDragEnd={handleDragEnd}
+            onClick={() => selectMode ? toggleTaskSelect(task.id, event) : setShowTaskDetail(task.id)}
+            style={{ padding: '18px', borderRadius: '16px', position: 'relative', cursor: selectMode ? 'pointer' : 'grab' }}
+          >
+            {selectMode && (
+              <div className={`checkbox ${isSelected ? 'checked' : ''}`} onClick={(e) => toggleTaskSelect(task.id, e)}>
+                {isSelected && <span style={{ color: '#fff', fontSize: '12px' }}>✓</span>}
+              </div>
+            )}
+
+            <div style={{ position: 'absolute', top: '14px', right: '14px', display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '20px', backgroundColor: getPriorityColor(task.priority) + '22' }}>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: getPriorityColor(task.priority) }}></span>
+              <span style={{ fontSize: '10px', fontWeight: '600', color: getPriorityColor(task.priority) }}>{getPriorityLabel(task.priority)}</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '14px', marginBottom: '12px', marginLeft: selectMode ? '32px' : 0 }}>
+              <div style={{ width: '44px', height: '44px', borderRadius: '12px', backgroundColor: isDone ? 'rgba(34,197,94,0.2)' : urgent ? 'rgba(239,68,68,0.2)' : 'rgba(139,92,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', flexShrink: 0, overflow: 'hidden' }}>
+                {isImage ? <img src={task.icon} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (task.icon || '📋')}
+              </div>
+              <div style={{ flex: 1, minWidth: 0, paddingRight: '80px' }}>
+                <div style={{ fontSize: '15px', fontWeight: '600', color: isDone ? colors.progress100 : colors.text, textDecoration: isDone ? 'line-through' : 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: '4px' }}>{task.name}</div>
+                <div style={{ fontSize: '12px', color: urgent && !isDone ? colors.high : colors.textMuted }}>{formatDateTime(task.deadline, task.time)}</div>
+              </div>
+            </div>
+
+            {assignees.length > 0 && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                {assignees.map(m => (
+                  <span key={m.id} style={{ fontSize: '14px', padding: '8px 14px', backgroundColor: isDone ? 'rgba(34,197,94,0.2)' : 'rgba(139,92,246,0.2)', color: colors.text, borderRadius: '25px', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '500' }}>
+                    <span style={{ fontSize: '20px' }}>{m.icon}</span> {m.name}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {task.link && (
+              <a href={task.link} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} style={{ display: 'block', fontSize: '10px', color: colors.purple, marginBottom: '10px', padding: '5px 8px', backgroundColor: 'rgba(139,92,246,0.1)', borderRadius: '5px', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                🔗 {task.link}
+              </a>
+            )}
+
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              {dueStatus && <span style={{ fontSize: '10px', padding: '3px 8px', backgroundColor: dueStatus.color + '22', color: dueStatus.color, borderRadius: '5px' }}>{dueStatus.label}</span>}
+              {category && <span style={{ fontSize: '10px', padding: '3px 8px', backgroundColor: category.color + '22', color: category.color, borderRadius: '5px' }}>{category.name}</span>}
+              {(task.comments || []).length > 0 && <span style={{ fontSize: '10px', padding: '3px 8px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.textMuted, borderRadius: '5px' }}>💬 {task.comments.length}</span>}
+            </div>
+
+            {task.note && <div style={{ fontSize: '11px', color: colors.textMuted, marginBottom: '10px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.note}</div>}
+
+            <div style={{ height: '5px', backgroundColor: isDone ? 'rgba(34,197,94,0.2)' : urgent ? 'rgba(239,68,68,0.2)' : 'rgba(255,255,255,0.08)', borderRadius: '3px', marginBottom: '8px' }} onClick={e => e.stopPropagation()}>
+              <div style={{ height: '100%', width: `${task.progress}%`, backgroundColor: getProgressColor(task.progress), borderRadius: '3px', transition: 'width 0.2s' }} />
+            </div>
+            <div style={{ display: 'flex', gap: '5px' }} onClick={e => e.stopPropagation()}>
+              {[0, 25, 50, 75, 100].map(p => (
+                <button key={p} onClick={() => updateTask(task.id, { progress: p })} style={{ flex: 1, padding: '7px 0', backgroundColor: task.progress === p ? getProgressColor(p) : 'rgba(255,255,255,0.03)', color: task.progress === p ? '#fff' : colors.textMuted, border: '1px solid ' + (task.progress === p ? getProgressColor(p) : 'rgba(255,255,255,0.08)'), borderRadius: '5px', fontSize: '10px', fontWeight: '600', cursor: 'pointer' }}>{p}%</button>
+              ))}
+            </div>
+          </div>
+        );
+      };
+
+      // Landing screen
+      if (!projectId) {
+        return (
+          <>
+            <AnimatedBackground />
+            <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+              <div className="glass" style={{ maxWidth: '420px', width: '100%', textAlign: 'center', padding: '40px', borderRadius: '24px' }}>
+                <h1 style={{ color: colors.text, fontSize: '32px', fontWeight: '700', marginBottom: '8px' }}><span style={{ color: colors.purple }}>Sawa</span>Films</h1>
+                <p style={{ color: colors.textMuted, marginBottom: '8px' }}>Task Tracker</p>
+                <p style={{ color: colors.progress100, fontSize: '12px', marginBottom: '40px' }}>● Real-time sync</p>
+                <button onClick={createNewProject} style={{ width: '100%', padding: '16px', background: `linear-gradient(135deg, ${colors.purple} 0%, ${colors.purpleDark} 100%)`, color: '#fff', border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: '600', cursor: 'pointer', marginBottom: '16px' }}>Create New Project</button>
+                <div style={{ color: colors.textMuted, marginBottom: '20px', fontSize: '13px' }}>or join existing</div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input type="text" placeholder="Project ID" value={inputProjectId} onChange={(e) => setInputProjectId(e.target.value.toUpperCase())} onKeyPress={(e) => e.key === 'Enter' && joinProject()} style={{ flex: 1, padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', color: colors.text, fontSize: '14px', outline: 'none' }} />
+                  <button onClick={joinProject} style={{ padding: '14px 24px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', fontSize: '14px', cursor: 'pointer' }}>Join</button>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      }
+
+      return (
+        <>
+          <AnimatedBackground />
+          <div style={{ minHeight: '100vh', padding: '20px', position: 'relative', zIndex: 1, paddingBottom: selectedTasks.size > 0 ? '100px' : '20px' }}>
+            <div style={{ maxWidth: '1400px', margin: '0 auto' }}>
+
+              {/* Bulk Actions */}
+              {selectedTasks.size > 0 && (
+                <div className="bulk-actions">
+                  <div className="glass" style={{ padding: '14px 20px', borderRadius: '14px', display: 'flex', alignItems: 'center', gap: '10px', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+                    <span style={{ color: colors.text, fontSize: '14px', fontWeight: '600' }}>{selectedTasks.size} selected</span>
+                    <div style={{ width: '1px', height: '20px', backgroundColor: 'rgba(255,255,255,0.1)' }}></div>
+                    <button onClick={bulkMarkDone} style={{ padding: '8px 14px', backgroundColor: colors.progress100, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>✓ Done</button>
+                    <button onClick={bulkReset} style={{ padding: '8px 14px', backgroundColor: colors.progress50, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>↺ Reset</button>
+                    <button onClick={bulkArchive} style={{ padding: '8px 14px', backgroundColor: 'rgba(255,255,255,0.1)', color: colors.text, border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>📦 Archive</button>
+                    <button onClick={bulkDelete} style={{ padding: '8px 14px', backgroundColor: colors.high, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>🗑 Delete</button>
+                    <button onClick={clearSelection} style={{ padding: '8px 14px', backgroundColor: 'transparent', color: colors.textMuted, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+                  </div>
+                </div>
+              )}
+
+              {/* Modals */}
+              {showTeamModal && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px' }} onClick={() => setShowTeamModal(false)}>
+                  <div className="glass" style={{ borderRadius: '20px', padding: '28px', maxWidth: '400px', width: '100%' }} onClick={e => e.stopPropagation()}>
+                    <h2 style={{ color: colors.text, fontSize: '20px', marginBottom: '20px' }}>Team Members</h2>
+                    <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+                      <input type="text" placeholder="Enter name..." value={newMemberName} onChange={(e) => setNewMemberName(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && addTeamMember()} style={{ flex: 1, padding: '12px 16px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', color: colors.text, fontSize: '14px', outline: 'none' }} />
+                      <button onClick={addTeamMember} style={{ padding: '12px 20px', backgroundColor: colors.purple, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>Add</button>
+                    </div>
+                    <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                      {teamMembers.map(member => (
+                        <div key={member.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '10px', marginBottom: '8px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                            <span onClick={() => changeMemberIcon(member.id)} style={{ fontSize: '24px', cursor: 'pointer' }}>{member.icon || '🦄'}</span>
+                            <span style={{ color: colors.text, fontSize: '14px' }}>{member.name}</span>
+                          </div>
+                          <button onClick={() => removeTeamMember(member.id)} style={{ background: 'none', border: 'none', color: colors.textMuted, cursor: 'pointer', fontSize: '18px' }}>×</button>
+                        </div>
+                      ))}
+                    </div>
+                    <button onClick={() => setShowTeamModal(false)} style={{ width: '100%', padding: '14px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', marginTop: '16px', cursor: 'pointer' }}>Done</button>
+                  </div>
+                </div>
+              )}
+
+              {showCategoryModal && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px' }} onClick={() => setShowCategoryModal(false)}>
+                  <div className="glass" style={{ borderRadius: '20px', padding: '28px', maxWidth: '400px', width: '100%' }} onClick={e => e.stopPropagation()}>
+                    <h2 style={{ color: colors.text, fontSize: '20px', marginBottom: '20px' }}>Categories</h2>
+                    <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+                      <input type="color" value={newCategoryColor} onChange={(e) => setNewCategoryColor(e.target.value)} style={{ width: '48px', height: '48px', border: 'none', borderRadius: '10px', cursor: 'pointer' }} />
+                      <input type="text" placeholder="Category name..." value={newCategoryName} onChange={(e) => setNewCategoryName(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && addCategory()} style={{ flex: 1, padding: '12px 16px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', color: colors.text, fontSize: '14px', outline: 'none' }} />
+                      <button onClick={addCategory} style={{ padding: '12px 20px', backgroundColor: colors.purple, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', cursor: 'pointer' }}>Add</button>
+                    </div>
+                    <div style={{ maxHeight: '250px', overflowY: 'auto' }}>
+                      {categories.map(cat => (
+                        <div key={cat.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '10px', marginBottom: '8px' }}>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <span style={{ width: '14px', height: '14px', borderRadius: '4px', backgroundColor: cat.color }}></span>
+                            <span style={{ color: colors.text, fontSize: '14px' }}>{cat.name}</span>
+                          </span>
+                          <button onClick={() => removeCategory(cat.id)} style={{ background: 'none', border: 'none', color: colors.textMuted, cursor: 'pointer', fontSize: '18px' }}>×</button>
+                        </div>
+                      ))}
+                    </div>
+                    <button onClick={() => setShowCategoryModal(false)} style={{ width: '100%', padding: '14px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', marginTop: '16px', cursor: 'pointer' }}>Done</button>
+                  </div>
+                </div>
+              )}
+
+              {showArchiveModal && (
+                <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px' }} onClick={() => setShowArchiveModal(false)}>
+                  <div className="glass" style={{ borderRadius: '20px', padding: '28px', maxWidth: '500px', width: '100%', maxHeight: '80vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+                    <h2 style={{ color: colors.text, fontSize: '20px', marginBottom: '20px' }}>📦 Archived ({archivedTasks.length})</h2>
+                    {archivedTasks.map(task => (
+                      <div key={task.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '10px', marginBottom: '8px' }}>
+                        <div><div style={{ color: colors.text, fontSize: '14px' }}>{task.name}</div><div style={{ color: colors.textMuted, fontSize: '11px' }}>{formatDate(task.deadline)}</div></div>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button onClick={() => unarchiveTask(task.id)} style={{ padding: '8px 12px', backgroundColor: colors.purple, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>Restore</button>
+                          <button onClick={() => deleteTask(task.id)} style={{ padding: '8px 12px', backgroundColor: 'transparent', color: colors.high, border: '1px solid ' + colors.high, borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>Delete</button>
+                        </div>
+                      </div>
+                    ))}
+                    <button onClick={() => setShowArchiveModal(false)} style={{ width: '100%', padding: '14px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', marginTop: '16px', cursor: 'pointer' }}>Close</button>
+                  </div>
+                </div>
+              )}
+
+              {showTaskDetail && (() => {
+                const task = tasks.find(t => t.id === showTaskDetail);
+                if (!task) return null;
+                const isImage = task.icon?.startsWith('http');
+                return (
+                  <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '20px' }} onClick={() => { setShowTaskDetail(null); setShowIconPicker(false); }}>
+                    <div className="glass" style={{ borderRadius: '20px', padding: '28px', maxWidth: '520px', width: '100%', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px', marginBottom: '24px' }}>
+                        <div onClick={() => setShowIconPicker(!showIconPicker)} style={{ width: '56px', height: '56px', borderRadius: '14px', backgroundColor: 'rgba(139,92,246,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '28px', cursor: 'pointer', overflow: 'hidden', border: '2px solid rgba(139,92,246,0.3)' }}>
+                          {isImage ? <img src={task.icon} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : (task.icon || '📋')}
+                        </div>
+                        <div style={{ flex: 1 }}>
+                          <h2 style={{ color: task.progress === 100 ? colors.progress100 : colors.text, fontSize: '20px', marginBottom: '8px' }}>{task.name}</h2>
+                          <div style={{ fontSize: '13px', color: colors.textMuted }}>{formatDateTime(task.deadline, task.time)}</div>
+                        </div>
+                        <button onClick={() => { setShowTaskDetail(null); setShowIconPicker(false); }} style={{ background: 'none', border: 'none', color: colors.textMuted, cursor: 'pointer', fontSize: '24px' }}>×</button>
+                      </div>
+
+                      {showIconPicker && (
+                        <div style={{ marginBottom: '20px', padding: '16px', backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: '12px' }}>
+                          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                            {presetIcons.map(icon => (
+                              <button key={icon} onClick={() => { updateTask(task.id, { icon }); setShowIconPicker(false); }} style={{ width: '40px', height: '40px', backgroundColor: task.icon === icon ? colors.purple : 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '10px', fontSize: '20px', cursor: 'pointer' }}>{icon}</button>
+                            ))}
+                          </div>
+                          <input type="text" placeholder="Or paste image URL..." onKeyPress={(e) => { if (e.key === 'Enter' && e.target.value) { updateTask(task.id, { icon: e.target.value }); setShowIconPicker(false); } }} style={{ width: '100%', padding: '10px 14px', backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px', color: colors.text, fontSize: '13px', outline: 'none' }} />
+                        </div>
+                      )}
+
+                      <div style={{ marginBottom: '20px' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '12px', marginBottom: '8px' }}>Category</div>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <button onClick={() => updateTask(task.id, { category: '' })} style={{ padding: '8px 14px', borderRadius: '8px', backgroundColor: !task.category ? colors.purple : 'rgba(255,255,255,0.05)', color: !task.category ? '#fff' : colors.textMuted, border: 'none', fontSize: '13px', cursor: 'pointer' }}>None</button>
+                          {categories.map(cat => (
+                            <button key={cat.id} onClick={() => updateTask(task.id, { category: cat.id })} style={{ padding: '8px 14px', borderRadius: '8px', backgroundColor: task.category === cat.id ? cat.color + '33' : 'rgba(255,255,255,0.05)', color: task.category === cat.id ? cat.color : colors.textMuted, border: task.category === cat.id ? `1px solid ${cat.color}` : 'none', fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              <span style={{ width: '10px', height: '10px', borderRadius: '3px', backgroundColor: cat.color }}></span>{cat.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div style={{ marginBottom: '20px' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '12px', marginBottom: '8px' }}>Note</div>
+                        <textarea value={task.note || ''} onChange={(e) => updateTask(task.id, { note: e.target.value })} placeholder="Add a note..." style={{ width: '100%', padding: '14px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: colors.text, fontSize: '14px', outline: 'none', minHeight: '80px', resize: 'vertical' }} />
+                      </div>
+
+                      <div style={{ marginBottom: '20px' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '12px', marginBottom: '8px' }}>Link</div>
+                        <input type="text" value={task.link || ''} onChange={(e) => updateTask(task.id, { link: e.target.value })} placeholder="https://..." style={{ width: '100%', padding: '14px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: colors.text, fontSize: '14px', outline: 'none' }} />
+                      </div>
+
+                      <div style={{ marginBottom: '20px' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '12px', marginBottom: '12px' }}>Progress</div>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          {[0, 25, 50, 75, 100].map(p => (
+                            <button key={p} onClick={() => updateTask(task.id, { progress: p })} style={{ flex: 1, padding: '10px', backgroundColor: task.progress === p ? getProgressColor(p) : 'rgba(255,255,255,0.03)', color: task.progress === p ? '#fff' : colors.textMuted, border: '1px solid ' + (task.progress === p ? getProgressColor(p) : 'rgba(255,255,255,0.08)'), borderRadius: '8px', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>{p}%</button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '20px' }}>
+                        <div style={{ color: colors.textMuted, fontSize: '12px', marginBottom: '12px' }}>Comments ({(task.comments || []).length})</div>
+                        <div style={{ maxHeight: '150px', overflowY: 'auto', marginBottom: '12px' }}>
+                          {(task.comments || []).map(c => (
+                            <div key={c.id} style={{ padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '8px', marginBottom: '6px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                <span style={{ color: colors.purple, fontSize: '12px', fontWeight: '500' }}>{c.author}</span>
+                                <span style={{ color: colors.textMuted, fontSize: '10px' }}>{new Date(c.createdAt).toLocaleDateString()}</span>
+                              </div>
+                              <p style={{ color: colors.text, fontSize: '13px', margin: 0 }}>{c.text}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <input type="text" placeholder="Your name" value={commenterName} onChange={(e) => setCommenterName(e.target.value)} style={{ width: '100%', padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: colors.text, fontSize: '13px', outline: 'none', marginBottom: '8px' }} />
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <input type="text" placeholder="Write a comment..." value={newComment} onChange={(e) => setNewComment(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && addComment(task.id)} style={{ flex: 1, padding: '10px 12px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', color: colors.text, fontSize: '13px', outline: 'none' }} />
+                          <button onClick={() => addComment(task.id)} style={{ padding: '10px 16px', backgroundColor: colors.purple, color: '#fff', border: 'none', borderRadius: '8px', fontSize: '13px', cursor: 'pointer' }}>Send</button>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
+                        <button onClick={() => archiveTask(task.id)} style={{ flex: 1, padding: '12px', backgroundColor: 'rgba(255,255,255,0.05)', color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '10px', cursor: 'pointer' }}>📦 Archive</button>
+                        <button onClick={() => { deleteTask(task.id); setShowTaskDetail(null); }} style={{ flex: 1, padding: '12px', backgroundColor: 'transparent', color: colors.high, border: '1px solid ' + colors.high, borderRadius: '10px', cursor: 'pointer' }}>Delete</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Header */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+                <div>
+                  <h1 style={{ fontSize: '26px', fontWeight: '700', color: colors.text, margin: 0 }}><span style={{ color: colors.purple }}>Sawa</span>Films</h1>
+                  <p style={{ color: colors.textMuted, margin: '4px 0 0 0', fontSize: '13px' }}>Task Tracker <span style={{ color: colors.progress100 }}>● Live</span></p>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <button onClick={() => { setSelectMode(!selectMode); if (selectMode) setSelectedTasks(new Set()); }} style={{ padding: '10px 16px', backgroundColor: selectMode ? colors.purple : 'rgba(255,255,255,0.03)', color: selectMode ? '#fff' : colors.text, borderRadius: '10px', fontSize: '13px', cursor: 'pointer', border: selectMode ? 'none' : '1px solid rgba(255,255,255,0.08)' }}>{selectMode ? '✓ Select Mode' : '☐ Select'}</button>
+                  <button onClick={() => setShowTeamModal(true)} className="glass-light" style={{ padding: '10px 16px', color: colors.text, borderRadius: '10px', fontSize: '13px', cursor: 'pointer', border: 'none' }}>Team ({teamMembers.length})</button>
+                  <button onClick={() => setShowCategoryModal(true)} className="glass-light" style={{ padding: '10px 16px', color: colors.text, borderRadius: '10px', fontSize: '13px', cursor: 'pointer', border: 'none' }}>Categories</button>
+                  <button onClick={() => setShowArchiveModal(true)} className="glass-light" style={{ padding: '10px 16px', color: colors.text, borderRadius: '10px', fontSize: '13px', cursor: 'pointer', border: 'none' }}>📦 ({archivedTasks.length})</button>
+                  <div className="glass-light" style={{ padding: '10px 16px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ color: colors.purple, fontWeight: '600', fontSize: '14px', fontFamily: 'monospace' }}>{projectId}</span>
+                    <button onClick={copyProjectId} style={{ padding: '6px 12px', backgroundColor: copied ? colors.progress100 : colors.purple, color: '#fff', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer' }}>{copied ? '✓' : 'Copy'}</button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Stats */}
+              <div style={{ display: 'flex', gap: '12px', marginBottom: '24px', flexWrap: 'wrap' }}>
+                <div className="glass" style={{ padding: '16px 20px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '16px', flex: 1, minWidth: '220px' }}>
+                  <span style={{ fontSize: '13px', color: colors.textMuted }}>Progress</span>
+                  <div style={{ flex: 1, height: '8px', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: '4px' }}>
+                    <div style={{ height: '100%', width: `${overallProgress}%`, background: `linear-gradient(90deg, ${colors.purple} 0%, ${colors.purpleLight} 100%)`, borderRadius: '4px' }} />
+                  </div>
+                  <span style={{ fontWeight: '700', fontSize: '18px', color: colors.purple }}>{overallProgress}%</span>
+                </div>
+                {[{ label: 'TOTAL', value: totalTasks, color: colors.text }, { label: 'DONE', value: completedTasks, color: colors.progress100 }, { label: 'ACTIVE', value: tasks.filter(t => t.progress > 0 && t.progress < 100).length, color: colors.progress50 }, { label: 'PENDING', value: tasks.filter(t => t.progress === 0).length, color: colors.progress25 }].map((s, i) => (
+                  <div key={i} className="glass" style={{ padding: '16px 24px', borderRadius: '16px', textAlign: 'center', minWidth: '90px' }}>
+                    <div style={{ fontSize: '32px', fontWeight: '700', color: s.color, lineHeight: 1 }}>{s.value}</div>
+                    <div style={{ fontSize: '10px', color: colors.textMuted, marginTop: '6px', letterSpacing: '1px' }}>{s.label}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Add Task Form */}
+              <div className="glass" style={{ padding: '20px', borderRadius: '16px', marginBottom: '20px', position: 'relative', zIndex: 500 }}>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                  <input type="text" placeholder="Task name..." value={newTask} onChange={(e) => setNewTask(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && addTask()} style={{ flex: 2, minWidth: '200px', padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '14px', outline: 'none', color: colors.text }} />
+                  <input type="date" value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} style={{ padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '14px', outline: 'none', color: colors.text, colorScheme: 'dark' }} />
+                  <input type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} style={{ padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '14px', outline: 'none', color: colors.text, colorScheme: 'dark', width: '130px' }} />
+                </div>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  <input type="text" placeholder="Note (optional)" value={newNote} onChange={(e) => setNewNote(e.target.value)} style={{ flex: 1, minWidth: '150px', padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '14px', outline: 'none', color: colors.text }} />
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    {[{ key: 'high', label: 'HIGH', color: colors.high }, { key: 'medium', label: 'MED', color: colors.medium }, { key: 'low', label: 'LOW', color: colors.low }].map(p => (
+                      <button key={p.key} onClick={() => setSelectedPriority(p.key)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '10px 14px', borderRadius: '10px', backgroundColor: selectedPriority === p.key ? p.color + '22' : 'rgba(255,255,255,0.03)', border: selectedPriority === p.key ? `2px solid ${p.color}` : '1px solid rgba(255,255,255,0.08)', cursor: 'pointer' }}>
+                        <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: p.color }}></span>
+                        <span style={{ fontSize: '11px', fontWeight: '600', color: selectedPriority === p.key ? p.color : colors.textMuted }}>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ position: 'relative', minWidth: '140px', zIndex: 600 }}>
+                    <div onClick={() => { setShowCategoryDropdown(!showCategoryDropdown); setShowMemberDropdown(false); }} style={{ padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '13px', color: selectedCategory ? colors.text : colors.textMuted, cursor: 'pointer' }}>{selectedCategory ? getCategoryById(selectedCategory)?.name : 'Category'}</div>
+                    {showCategoryDropdown && (
+                      <div className="glass" style={{ position: 'absolute', top: '100%', left: 0, right: 0, borderRadius: '10px', marginTop: '4px', zIndex: 9000, maxHeight: '200px', overflowY: 'auto', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+                        <div onClick={() => { setSelectedCategory(''); setShowCategoryDropdown(false); }} style={{ padding: '12px 16px', cursor: 'pointer', color: colors.textMuted, fontSize: '13px' }}>None</div>
+                        {categories.map(cat => (
+                          <div key={cat.id} onClick={() => { setSelectedCategory(cat.id); setShowCategoryDropdown(false); }} style={{ padding: '12px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <span style={{ width: '10px', height: '10px', borderRadius: '3px', backgroundColor: cat.color }}></span>
+                            <span style={{ color: colors.text, fontSize: '13px' }}>{cat.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div style={{ position: 'relative', minWidth: '150px', zIndex: 599 }}>
+                    <div onClick={() => { setShowMemberDropdown(!showMemberDropdown); setShowCategoryDropdown(false); }} style={{ padding: '14px 16px', backgroundColor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', fontSize: '13px', color: selectedMembers.length > 0 ? colors.text : colors.textMuted, cursor: 'pointer' }}>{selectedMembers.length > 0 ? getMemberNames(selectedMembers).map(m => m.name).join(', ') : 'Assign to...'}</div>
+                    {showMemberDropdown && (
+                      <div className="glass" style={{ position: 'absolute', top: '100%', left: 0, right: 0, borderRadius: '10px', marginTop: '4px', zIndex: 9000, maxHeight: '200px', overflowY: 'auto', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+                        {teamMembers.map(member => (
+                          <div key={member.id} onClick={() => toggleMemberSelection(member.id)} style={{ padding: '12px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px', backgroundColor: selectedMembers.includes(member.id) ? 'rgba(139,92,246,0.1)' : 'transparent' }}>
+                            <span style={{ width: '18px', height: '18px', borderRadius: '5px', border: `2px solid ${colors.purple}`, display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: selectedMembers.includes(member.id) ? colors.purple : 'transparent', color: '#fff', fontSize: '11px' }}>{selectedMembers.includes(member.id) && '✓'}</span>
+                            <span style={{ fontSize: '18px' }}>{member.icon}</span>
+                            <span style={{ color: colors.text, fontSize: '13px' }}>{member.name}</span>
+                          </div>
+                        ))}
+                        <div onClick={() => setShowMemberDropdown(false)} style={{ padding: '12px', borderTop: '1px solid rgba(255,255,255,0.08)', textAlign: 'center', color: colors.purple, fontSize: '12px', cursor: 'pointer' }}>Done</div>
+                      </div>
+                    )}
+                  </div>
+                  <button onClick={addTask} style={{ padding: '14px 28px', background: `linear-gradient(135deg, ${colors.purple} 0%, ${colors.purpleDark} 100%)`, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>Add Task</button>
+                </div>
+              </div>
+
+              {/* Filters */}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button onClick={() => setViewByCategory(!viewByCategory)} style={{ padding: '10px 18px', backgroundColor: viewByCategory ? colors.purple : 'transparent', color: viewByCategory ? '#fff' : colors.textMuted, border: viewByCategory ? 'none' : '1px solid rgba(255,255,255,0.08)', borderRadius: '20px', fontSize: '13px', cursor: 'pointer' }}>📁 By Category</button>
+                  {['all', 'pending', 'progress', 'done'].map(f => (
+                    <button key={f} onClick={() => setFilter(f)} style={{ padding: '10px 18px', backgroundColor: filter === f ? colors.purple : 'transparent', color: filter === f ? '#fff' : colors.textMuted, border: filter === f ? 'none' : '1px solid rgba(255,255,255,0.08)', borderRadius: '20px', fontSize: '13px', cursor: 'pointer', textTransform: 'capitalize' }}>{f === 'progress' ? 'Active' : f}</button>
+                  ))}
+                  {selectMode && <button onClick={selectAll} style={{ padding: '10px 18px', backgroundColor: 'transparent', color: colors.purple, border: '1px solid ' + colors.purple, borderRadius: '20px', fontSize: '13px', cursor: 'pointer' }}>Select All</button>}
+                </div>
+                <div style={{ position: 'relative', zIndex: 100 }}>
+                  <button onClick={() => setShowSortDropdown(!showSortDropdown)} className="glass-light" style={{ padding: '10px 18px', color: colors.text, border: 'none', borderRadius: '10px', fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>Sort: {sortBy === 'newest' ? 'Newest' : sortBy === 'oldest' ? 'Oldest' : sortBy === 'priority' ? 'Priority' : sortBy === 'deadline' ? 'Deadline' : 'Custom'} ▼</button>
+                  {showSortDropdown && (
+                    <div className="glass" style={{ position: 'absolute', top: '100%', right: 0, borderRadius: '10px', marginTop: '4px', zIndex: 200, minWidth: '150px', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+                      {[{ key: 'order', label: 'Custom' }, { key: 'newest', label: 'Newest' }, { key: 'oldest', label: 'Oldest' }, { key: 'priority', label: 'Priority' }, { key: 'deadline', label: 'Deadline' }].map(s => (
+                        <div key={s.key} onClick={() => { setSortBy(s.key); setShowSortDropdown(false); }} style={{ padding: '12px 16px', cursor: 'pointer', color: sortBy === s.key ? colors.purple : colors.text, fontSize: '13px', backgroundColor: sortBy === s.key ? 'rgba(139,92,246,0.1)' : 'transparent' }}>{s.label}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Tasks */}
+              {viewByCategory ? (
+                <>
+                  {categories.map(cat => {
+                    const catTasks = getTasksByCategory()[cat.id] || [];
+                    return (
+                      <div key={cat.id} className="category-section">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', padding: '14px 18px', backgroundColor: cat.color + '18', borderRadius: '12px', borderLeft: `4px solid ${cat.color}` }}>
+                          <span style={{ width: '16px', height: '16px', borderRadius: '4px', backgroundColor: cat.color }}></span>
+                          <span style={{ color: colors.text, fontSize: '17px', fontWeight: '600' }}>{cat.name}</span>
+                          <span style={{ color: colors.textMuted, fontSize: '14px' }}>({catTasks.length})</span>
+                        </div>
+                        <div className={`drop-zone ${dragOverCategory === cat.id ? 'drag-over' : ''}`} onDragOver={(e) => handleDragOver(e, cat.id)} onDragLeave={handleDragLeave} onDrop={(e) => handleDrop(e, cat.id)} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+                          {catTasks.length === 0 ? <div style={{ gridColumn: '1 / -1', textAlign: 'center', color: colors.textMuted, fontSize: '13px', padding: '30px' }}>Drag tasks here</div> : catTasks.map(task => <TaskCard key={task.id} task={task} />)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="category-section">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px', padding: '14px 18px', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: '12px', borderLeft: '4px solid ' + colors.textMuted }}>
+                      <span style={{ color: colors.text, fontSize: '17px', fontWeight: '600' }}>Uncategorized</span>
+                      <span style={{ color: colors.textMuted, fontSize: '14px' }}>({(getTasksByCategory().uncategorized || []).length})</span>
+                    </div>
+                    <div className={`drop-zone ${dragOverCategory === 'uncategorized' ? 'drag-over' : ''}`} onDragOver={(e) => handleDragOver(e, 'uncategorized')} onDragLeave={handleDragLeave} onDrop={(e) => handleDrop(e, 'uncategorized')} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+                      {(getTasksByCategory().uncategorized || []).length === 0 ? <div style={{ gridColumn: '1 / -1', textAlign: 'center', color: colors.textMuted, fontSize: '13px', padding: '30px' }}>Drag tasks here</div> : (getTasksByCategory().uncategorized || []).map(task => <TaskCard key={task.id} task={task} />)}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                getSortedTasks().length === 0 ? (
+                  <div className="glass" style={{ textAlign: 'center', padding: '60px 20px', borderRadius: '16px' }}>
+                    <div style={{ fontSize: '48px', marginBottom: '16px', opacity: 0.5 }}>📋</div>
+                    <div style={{ fontSize: '16px', color: colors.textMuted }}>{filter === 'all' ? 'No tasks yet' : `No ${filter} tasks`}</div>
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
+                    {getSortedTasks().map(task => <TaskCard key={task.id} task={task} />)}
+                  </div>
+                )
+              )}
+
+              {/* Footer */}
+              <div className="glass" style={{ marginTop: '28px', padding: '18px 24px', borderRadius: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                <div style={{ color: colors.textMuted, fontSize: '13px' }}>{completedTasks}/{totalTasks} tasks done <span style={{ margin: '0 10px', opacity: 0.3 }}>|</span> <span style={{ color: colors.progress100 }}>● Synced</span></div>
+                <button onClick={() => { setProjectId(''); localStorage.removeItem('sawaProjectId'); }} style={{ padding: '12px 24px', background: `linear-gradient(135deg, ${colors.purple} 0%, ${colors.purpleDark} 100%)`, color: '#fff', border: 'none', borderRadius: '10px', fontSize: '14px', fontWeight: '600', cursor: 'pointer' }}>Switch Project</button>
+              </div>
+            </div>
+          </div>
+        </>
+      );
+    };
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<TaskTracker />);
+  </script>
+</body>
+</html>
